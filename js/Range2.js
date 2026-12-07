@@ -102,3 +102,7 @@ export function range(...args) {
     });
 }
 
+// 把一个数字四舍五入到百分位，也就是保留两位小数，并返回 number 类型的结果。
+function roundToHundredths(value) {
+    return Math.round((value + Number.EPSILON) * 100) / 100;
+}

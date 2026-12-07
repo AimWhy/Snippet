@@ -1,0 +1,1 @@
+const tryCall = (fn, thisArg, ...args) => Promise.try(Reflect.apply, fn, thisArg, args);
