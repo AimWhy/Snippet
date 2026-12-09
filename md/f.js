@@ -6,23 +6,26 @@ function createSerialQueue() {
     let tail = Promise.resolve();
     const map = new WeakMap();
     const isRef = v => typeof v === 'symbol' || Array.isArray(v);
-    const set = (key, resolve, reject) => {
-        isRef(key) && map.set(key, { resolve, reject });
-    }
-    const del = key => {
-        if (isRef(key) && map.has(key)) {
-            map.get(key)?.reject(new Error('Cancelled'));
-            map.delete(key);
-        }
-    };
 
     return (task, name) => {
-        del(name);
         const { promise, resolve, reject } = Promise.withResolvers();
-        set(name, resolve, reject);
+        const entry = { resolve, reject };
+
+        // 取消同 key 的上一个
+        if (isRef(name) && map.has(name)) {
+            map.get(name).reject(new Error('Cancelled'));
+        }
+
+        isRef(name) && map.set(name, entry);
 
         tail = tail.then(() => task()).then(resolve, reject);
-        return promise.finally(() => del(name));
+
+        return promise.finally(() => {
+            // 仅当 map 里还是自己的记录时才删除
+            if (isRef(name) && map.get(name) === entry) {
+                map.delete(name);
+            }
+        });
     };
 }
 
