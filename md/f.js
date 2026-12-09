@@ -1,27 +1,41 @@
-function i(arr, ...args) {
-    return arr;
-}
+const i = (arr, ...args) => arr;
 
-function createSerialQueue() {
-    let tail = Promise.resolve();
+function createSerialQueue(lanes = 1) {
     const map = new WeakMap();
     const isRef = v => typeof v === 'symbol' || Array.isArray(v);
+    const tails = Array.from({ length: lanes }, (_, i) => Promise.resolve(i));
+    let picker = Promise.resolve();
 
     return (task, name) => {
         const { promise, resolve, reject } = Promise.withResolvers();
-        const entry = { resolve, reject };
 
-        // 取消同 key 的上一个
-        if (isRef(name) && map.has(name)) {
-            map.get(name).reject(new Error('Cancelled'));
+        const entry = {
+            cancelled: false,
+            cancel() {
+                this.cancelled = true;
+                reject(new Error('Cancelled'));
+            },
+        };
+
+        if (isRef(name)) {
+            map.get(name)?.cancel();
+            map.set(name, entry);
         }
 
-        isRef(name) && map.set(name, entry);
+        picker = picker.then(async () => {
+            if (entry.cancelled) return;
 
-        tail = tail.then(() => task()).then(resolve, reject);
+            const i = await Promise.race(tails);
 
-        return promise.finally(() => {
-            // 仅当 map 里还是自己的记录时才删除
+            // tails[i] 此刻必然已 settled，直接同步启动任务
+            tails[i] = (async (index) => {
+                try { resolve(await task()); }
+                catch (e) { reject(e); }   // 吞掉异常，tail 永不 reject
+                return index;
+            })(i);
+        });
+
+        return promise.finally(() => { // 只清理属于自己的记录
             if (isRef(name) && map.get(name) === entry) {
                 map.delete(name);
             }
