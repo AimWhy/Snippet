@@ -19,12 +19,13 @@ function createSerialQueue() {
     };
 }
 
+const saveDraft = (value) => new Promise(resolve => setTimeout(() => resolve(value), 1000));
 const key = Symbol('a');
 const enqueue = createSerialQueue();
-enqueue(() => saveDraft(v1), key); // 按调用顺序严格串行执行，互不竞态
-enqueue(() => saveDraft(v2), key);
+enqueue(() => saveDraft(11), key).then(console.log); // 按调用顺序严格串行执行，互不竞态
+enqueue(() => saveDraft(22), key).then(console.log);
 
-enqueue(() => saveDraft(v3), i`key`);
+enqueue(() => saveDraft(33), i`key`).then(console.log);
 
 
 /**********************************************************************/
