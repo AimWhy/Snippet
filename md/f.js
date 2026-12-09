@@ -5,14 +5,14 @@ function i(arr, ...args) {
 function createSerialQueue() {
     let tail = Promise.resolve();
     const map = new WeakMap();
+    const isRef = v => typeof v === 'symbol' || Array.isArray(v);
 
-    return (name, task) => {
-        if (map.has(name)) {
-            map.get(name).reject(new Error('Cancelled'));
-        }
+    return (task, name) => {
+        isRef(name) && map.get(name)?.reject(new Error('Cancelled'));
 
         const { promise, resolve, reject } = Promise.withResolvers();
-        map.set(name, { resolve, reject });
+
+        isRef(name) && map.set(name, { resolve, reject });
 
         tail = tail.then(() => task()).then(resolve, reject);
         return promise;
@@ -21,10 +21,10 @@ function createSerialQueue() {
 
 const key = Symbol('a');
 const enqueue = createSerialQueue();
-enqueue(key, () => saveDraft(v1)); // 按调用顺序严格串行执行，互不竞态
-enqueue(key, () => saveDraft(v2));
+enqueue(() => saveDraft(v1), key); // 按调用顺序严格串行执行，互不竞态
+enqueue(() => saveDraft(v2), key);
 
-enqueue(i`key`, () => saveDraft(v3));
+enqueue(() => saveDraft(v3), i`key`);
 
 
 /**********************************************************************/
