@@ -6,16 +6,23 @@ function createSerialQueue() {
     let tail = Promise.resolve();
     const map = new WeakMap();
     const isRef = v => typeof v === 'symbol' || Array.isArray(v);
+    const set = (key, resolve, reject) => {
+        isRef(key) && map.set(key, { resolve, reject });
+    }
+    const del = key => {
+        if (isRef(key) && map.has(key)) {
+            map.get(key)?.reject(new Error('Cancelled'));
+            map.delete(key);
+        }
+    };
 
     return (task, name) => {
-        isRef(name) && map.get(name)?.reject(new Error('Cancelled'));
-
+        del(name);
         const { promise, resolve, reject } = Promise.withResolvers();
-
-        isRef(name) && map.set(name, { resolve, reject });
+        set(name, resolve, reject);
 
         tail = tail.then(() => task()).then(resolve, reject);
-        return promise;
+        return promise.finally(() => del(name));
     };
 }
 
