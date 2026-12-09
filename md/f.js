@@ -1,14 +1,11 @@
-const i = (arr, ...args) => arr;
-
 function createSerialQueue(lanes = 1) {
     const map = new WeakMap();
     const isRef = v => typeof v === 'symbol' || Array.isArray(v);
     const tails = Array.from({ length: lanes }, (_, i) => Promise.resolve(i));
     let picker = Promise.resolve();
 
-    return (task, name) => {
+    return (task, tag) => {
         const { promise, resolve, reject } = Promise.withResolvers();
-
         const entry = {
             cancelled: false,
             cancel() {
@@ -17,17 +14,15 @@ function createSerialQueue(lanes = 1) {
             },
         };
 
-        if (isRef(name)) {
-            map.get(name)?.cancel();
-            map.set(name, entry);
+        if (isRef(tag)) {
+            map.get(tag)?.cancel();
+            map.set(tag, entry);
         }
 
         picker = picker.then(async () => {
             if (entry.cancelled) return;
 
             const i = await Promise.race(tails);
-
-            // tails[i] 此刻必然已 settled，直接同步启动任务
             tails[i] = (async (index) => {
                 try { resolve(await task()); }
                 catch (e) { reject(e); }   // 吞掉异常，tail 永不 reject
@@ -36,13 +31,14 @@ function createSerialQueue(lanes = 1) {
         });
 
         return promise.finally(() => { // 只清理属于自己的记录
-            if (isRef(name) && map.get(name) === entry) {
-                map.delete(name);
+            if (isRef(tag) && map.get(tag) === entry) {
+                map.delete(tag);
             }
         });
     };
 }
 
+const i = (arr, ...args) => arr;
 const saveDraft = (value) => new Promise(resolve => setTimeout(() => resolve(value), 1000));
 const key = Symbol('a');
 const enqueue = createSerialQueue();
