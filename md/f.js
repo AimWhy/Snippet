@@ -1,9 +1,9 @@
 function createSerialQueue(lanes = 1) {
     const map = new WeakMap();
-    const isRef = v => typeof v === 'symbol' || Array.isArray(v);
+    const isRef = (v) => typeof v === 'symbol' || Array.isArray(v);
     const tails = Array.from({ length: lanes }, (_, i) => Promise.resolve(i));
-    let picker = Promise.resolve();
 
+    let picker = Promise.resolve();
     return (task, tag) => {
         const { promise, resolve, reject } = Promise.withResolvers();
         const entry = {
@@ -11,7 +11,7 @@ function createSerialQueue(lanes = 1) {
             cancel() {
                 this.cancelled = true;
                 reject(new Error('Cancelled'));
-            },
+            }
         };
 
         if (isRef(tag)) {
@@ -21,19 +21,12 @@ function createSerialQueue(lanes = 1) {
 
         picker = picker.then(async () => {
             if (entry.cancelled) return;
-
             const i = await Promise.race(tails);
-            tails[i] = (async (index) => {
-                try { resolve(await task()); }
-                catch (e) { reject(e); }   // 吞掉异常，tail 永不 reject
-                return index;
-            })(i);
+            tails[i] = Promise.try(task).then(resolve, reject).then(() => i);
         });
 
         return promise.finally(() => { // 只清理属于自己的记录
-            if (isRef(tag) && map.get(tag) === entry) {
-                map.delete(tag);
-            }
+            if (isRef(tag) && map.get(tag) === entry) map.delete(tag);
         });
     };
 }
@@ -94,5 +87,4 @@ const config = await fromMemory('cfg')
 // 2. 不给默认值，直接 await：全部失败时抛出 AggregateError，可排查每一级失败原因
 const strictConfig = await fromMemory('cfg')
     .orElse(() => fetchPrimaryAPI('/cfg'));
-
 
